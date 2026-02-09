@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Predictive Maintenance Dashboard</title>
+  <script src="https://cdn.plot.ly/plotly-2.18.0.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .header {
+      text-align: center;
+      color: white;
+      margin-bottom: 30px;
+    }
+    .header h1 {
+      font-size: 2.5em;
+      margin-bottom: 10px;
+      text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+    }
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      background: white;
+      padding: 30px;
+      border-radius: 12px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+      margin-bottom: 20px;
+    }
+    h2 {
+      color: #333;
+      margin-bottom: 20px;
+      font-size: 1.5em;
+    }
+    form { display: flex; flex-direction: column; gap: 20px; }
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    label {
+      font-weight: 600;
+      color: #555;
+      font-size: 14px;
+    }
+    input[type="file"], input[type="text"] {
+      padding: 12px;
+      border: 2px solid #e0e0e0;
+      border-radius: 8px;
+      font-size: 14px;
+      transition: border-color 0.3s;
+    }
+    input:focus {
+      outline: none;
+      border-color: #667eea;
+    }
+    button {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 14px 28px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 16px;
+      font-weight: 600;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+    }
+    button:active {
+      transform: translateY(0);
+    }
+    .chart { margin-top: 20px; min-height: 400px; }
+    .error {
+      color: #d32f2f;
+      padding: 12px;
+      background: #ffebee;
+      border-radius: 8px;
+      margin-top: 10px;
+      border-left: 4px solid #d32f2f;
+    }
+    .success {
+      color: #2e7d32;
+      padding: 12px;
+      background: #e8f5e9;
+      border-radius: 8px;
+      margin-top: 10px;
+      border-left: 4px solid #2e7d32;
+      font-weight: 600;
+    }
+    .loading {
+      color: #1976d2;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .spinner {
+      width: 20px;
+      height: 20px;
+      border: 3px solid #e0e0e0;
+      border-top-color: #1976d2;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>Predictive Maintenance Dashboard</h1>
+    <p>AI-Powered Equipment Health Monitoring</p>
+  </div>
+
+  <div class="container">
+    <h2>Upload Sensor Data</h2>
+    <form id="upload-form">
+      <div class="form-group">
+        <label for="file-input">Sensor Data CSV File:</label>
+        <input type="file" id="file-input" name="file" accept=".csv" required />
+      </div>
+      <div class="form-group">
+        <label for="equipment-id">Equipment ID (e.g., E_1, E_2, ...):</label>
+        <input type="text" id="equipment-id" name="equipment_id" placeholder="E_1" required />
+      </div>
+      <button type="submit">Run Predictions</button>
+    </form>
+    <div id="status"></div>
+  </div>
+
+  <div class="container">
+    <h2>Fault Probability (Next 12 Hours)</h2>
+    <div id="fault-chart" class="chart"></div>
+  </div>
+
+  <div class="container">
+    <h2>Remaining Useful Life</h2>
+    <div id="rul-chart" class="chart"></div>
+  </div>
+
+  <script>
+    const form = document.getElementById("upload-form");
+    const status = document.getElementById("status");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      status.innerHTML = '<p class="loading"><span class="spinner"></span> Processing predictions...</p>';
+
+      const fileInput = document.getElementById("file-input");
+      const equipmentId = document.getElementById("equipment-id").value;
+
+      const formData = new FormData();
+      formData.append("file", fileInput.files[0]);
+      formData.append("equipment_id", equipmentId);
+
+      try {
+        const res = await fetch("http://localhost:8000/predict", {
+          method: "POST",
+          body: formData
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          status.innerHTML = `<p class="error">Error: ${data.error}</p>`;
+          return;
+        }
+
+        status.innerHTML = '<p class="success">Predictions completed successfully!</p>';
+
+        // Fault probability chart
+        Plotly.newPlot("fault-chart", [{
+          x: data.timestamps,
+          y: data.fault_prob,
+          type: "scatter",
+          mode: "lines+markers",
+          name: "Fault Probability",
+          line: { color: "#e53935", width: 3 },
+          marker: { size: 6, color: "#e53935" },
+          fill: 'tozeroy',
+          fillcolor: 'rgba(229, 57, 53, 0.1)'
+        }], {
+          title: { text: `Fault Risk - ${data.equipment_id}`, font: { size: 18 } },
+          xaxis: { title: "Timestamp" },
+          yaxis: { title: "Probability", range: [0, 1] },
+          hovermode: "x unified",
+          plot_bgcolor: "#fafafa"
+        });
+
+        // RUL chart
+        Plotly.newPlot("rul-chart", [{
+          x: data.timestamps,
+          y: data.rul_pred,
+          type: "scatter",
+          mode: "lines+markers",
+          name: "Predicted RUL",
+          line: { color: "#1e88e5", width: 3 },
+          marker: { size: 6, color: "#1e88e5" },
+          fill: 'tozeroy',
+          fillcolor: 'rgba(30, 136, 229, 0.1)'
+        }], {
+          title: { text: `Remaining Useful Life - ${data.equipment_id}`, font: { size: 18 } },
+          xaxis: { title: "Timestamp" },
+          yaxis: { title: "Hours" },
+          hovermode: "x unified",
+          plot_bgcolor: "#fafafa"
+        });
+
+      } catch (error) {
+        status.innerHTML = `<p class="error">Error: ${error.message}</p>`;
+      }
+    });
+  </script>
+</body>
+</html>
